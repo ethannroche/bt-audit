@@ -39,6 +39,10 @@ inputs:
     description: Rolling interval in observed periods
     required: false
     default: ""
+  concentration-window:
+    description: Window length in observations for the optional return concentration report
+    required: false
+    default: ""
   max-drawdown:
     description: Historical drawdown limit as a fraction (requires window and raw returns)
     required: false
@@ -94,6 +98,7 @@ runs:
         ACTIVE: ${{ inputs.active }}
         WINDOW: ${{ inputs.window }}
         DRAWDOWN: ${{ inputs.max-drawdown }}
+        CONCENTRATION_WINDOW: ${{ inputs.concentration-window }}
         COSTS: ${{ inputs.cost-bps }}
         LEVELS: ${{ inputs.leverages }}
         PATHS_COUNT: ${{ inputs.paths }}
@@ -102,6 +107,7 @@ runs:
         report="$(mktemp "$RUNNER_TEMP/bt-audit.XXXXXX")"
         args=("$RETURNS" --periods-per-year "$PPY" --repo "$REPO_PATH" -o "$report")
         [ -n "$WINDOW" ] && args+=(--window "$WINDOW")
+        [ -n "$CONCENTRATION_WINDOW" ] && args+=(--concentration-window "$CONCENTRATION_WINDOW")
         [ -n "$DRAWDOWN" ] && args+=(--max-drawdown "$DRAWDOWN")
         [ -n "$COSTS" ] && args+=(--cost-bps "$COSTS")
         [ -n "$LEVELS" ] && args+=(--leverages "$LEVELS")

@@ -48,6 +48,37 @@ bt-audit control.csv --window 8 --max-drawdown .09 --json
 - Recognized date headers are `date`, `datetime` and `timestamp`. Use ascending unique dates with identical dates for any second CSV. Without dates, row order is authoritative. Provide numeric strategy columns only. Rolling mode rejects missing observations in the selected series.
 - `--cost-bps` requires positive turnover. Keep 1x in the leverage list for the original grading rule. Changing path count or seed changes the simulation and its uncertainty, so record them before evaluation. The separate SPA test keeps its calibrated parameters. The GitHub Action accepts the same six options without leading dashes.
 
+### Test whether one window carries the result
+
+Choose a block length in observations before reviewing results. For daily data, five observations provide a short stress window. Pass `--concentration-window 5` to locate the strongest and weakest five-observation windows by their arithmetic return sums. The report replaces one window at a time with zero returns, then recomputes the average return and annualised Sharpe or information ratio on the original number of observations. JSON exposes the dates, observation numbers and sensitivity under `scenarios.concentration`. Calendar dates are displayed in UTC. If the input has no dates, window positions follow its original row order. The Action supports the same setting as `concentration-window`.
+
+This paired synthetic exercise gives two 120-period active return histories the same headline mean. One earns most of its gains in five sessions. The other spreads the excess return across the sample.
+
+```sh
+work="$(mktemp -d)"
+python - "$work" <<'PYCODE'
+import csv
+from pathlib import Path
+import sys
+
+folder = Path(sys.argv[1])
+base = [-.002, -.001, 0, .002] * 30
+burst = base.copy()
+burst[50:55] = [.009, .012, .015, .011, .013]
+shift = (sum(burst) - sum(base)) / len(base)
+spread = [value + shift for value in base]
+for name, returns in [("Burst", burst), ("Spread", spread)]:
+    with (folder / f"{name}.csv").open("w", newline="") as file:
+        writer = csv.writer(file)
+        writer.writerow(["active_return"])
+        writer.writerows([value] for value in returns)
+PYCODE
+bt-audit "$work/Burst.csv" --active --concentration-window 5
+bt-audit "$work/Spread.csv" --active --concentration-window 5
+```
+
+Check the strongest-window row first. Both start at +2.58 basis points per period. Neutralizing observations 51 through 55 takes the burst series to −2.42 basis points per period. The spread series stays positive at +2.29. In active returns, zero means matching the benchmark. In raw returns, zero means no gain or loss for that period. This is a historical sensitivity check with windows selected from the full sample and no re-estimation. It does not change the audit grade. An independent holdout and a check of return construction are still needed to validate the strategy.
+
 ### Engineering benchmark
 
 Run `python benchmarks/sizing.py` for a deterministic comparison to the original matrix algorithm. For 1,000 synthetic observations, 5,000 bootstrap paths and three leverage levels, all 12 risk statistics matched exactly on the development Mac. Peak traced allocations in the sizing function fell from about 325 MB to 0.8 MB. The script uses Python tracemalloc and reports median wall time over five additional untraced calls. This measures one calculation, excludes the rest of the process and does not establish investment performance. The new simulation keeps only the current period, running highs, losses and ruin flags for each path.

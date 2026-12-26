@@ -11,6 +11,7 @@ import numpy as np
 from . import pbo as pbo_mod
 from . import spa as spa_mod
 from . import stats, stress
+from .concentration import concentration
 from .history import history
 from .lookahead import Finding
 
@@ -64,6 +65,7 @@ def run_audit(
     window: int | None = None,
     dates: list[str] | None = None,
     max_drawdown: float | None = None,
+    concentration_window: int | None = None,
     cost_bps: tuple[float, ...] = (0, 5, 10, 20, 50),
     leverages: tuple[float, ...] = (1, 2, 3),
     paths: int = 5000,
@@ -85,6 +87,8 @@ def run_audit(
         raise ValueError("max_drawdown requires raw returns, a window and a limit in [0, 1]")
     timeline = history(returns, periods_per_year, window, active, dates) if window is not None else None
     scenarios = {}
+    if concentration_window is not None:
+        scenarios["concentration"] = concentration(returns, periods_per_year, concentration_window, active, dates)
     m = stats.moments(returns)
     sr_ann = stats.annualise(m.sharpe, periods_per_year)
     checks: list[Check] = []
@@ -313,6 +317,36 @@ def _spa_universe(returns: np.ndarray, trials: np.ndarray) -> tuple[np.ndarray, 
     return np.column_stack([r, m]), "The audited series was not among the trials, so it was added to them."
 
 
+def _concentration_markdown(result: dict) -> list[str]:
+    lines = [
+        "",
+        f"## Return concentration over {result['window']} periods",
+        "",
+        "Each scenario replaces one observed window with zero returns and keeps every observation date. "
+        "Windows are ranked by the sum of observed returns. Ties within rounding precision use the earliest window.",
+        "",
+        f"| Scenario | Window | Sum before neutralizing | Mean per period | Annualised {result['metric']} |",
+        "|---|---|---:|---:|---:|",
+    ]
+    for display, key in (("As reported", "original"), ("Strongest window neutralized", "strongest_neutralized"),
+                         ("Weakest window neutralized", "weakest_neutralized")):
+        row = result[key]
+        label = total = "—"
+        if key != "original":
+            start = row["start_date"] or f"period {row['start_period']}"
+            end = row["end_date"] or f"period {row['end_period']}"
+            label = start if start == end else f"{start} to {end}"
+            total = f"{row['window_return_sum']:+.4%}"
+        ratio = "undefined" if row["annualized_ratio"] is None else f"{row['annualized_ratio']:+.3f}"
+        lines.append(f"| {display} | {label} | {total} | {row['mean_per_period']:+.4%} | {ratio} |")
+    lines.append("")
+    if result["positive_mean_depends_on_strongest_window"]:
+        lines.append("The reported positive mean becomes nonpositive when the strongest window is set to zero.")
+    lines.append("The windows were selected after observing the data. This historical sensitivity does not "
+                 "change the audit grade or supply an out-of-sample result.")
+    return lines
+
+
 def to_markdown(a: Audit, title: str = "Backtest audit") -> str:
     metric = "information ratio (active returns)" if a.active else "Sharpe"
     out = [f"# {title}", "", f"**Overall: {a.grade}** (the weakest check sets the grade)", "",
@@ -340,6 +374,8 @@ def to_markdown(a: Audit, title: str = "Backtest audit") -> str:
                 for e in h["drawdowns"][:5]:
                     out.append(f"| {e['peak']} | {e['trough']} | {e['recovery'] or 'open'} | "
                                f"{e['depth']:.2%} | {e['periods']} |")
+    if "concentration" in a.scenarios:
+        out.extend(_concentration_markdown(a.scenarios["concentration"]))
     out += ["", "---", "",
             "This report measures how much evidence a backtest contains. It is not investment advice "
             "and says nothing about future returns."]

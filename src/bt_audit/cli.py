@@ -73,6 +73,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument("--window", type=int, help="rolling risk window in observed periods")
     ap.add_argument(
+        "--concentration-window", type=int,
+        help="measure sensitivity to zeroing the strongest and weakest windows of this many periods",
+    )
+    ap.add_argument(
         "--max-drawdown",
         type=float,
         help="fail if full historical drawdown exceeds this fraction (requires --window)",
@@ -133,6 +137,7 @@ def main(argv: list[str] | None = None) -> int:
             window=a.window,
             dates=dates,
             max_drawdown=a.max_drawdown,
+            concentration_window=a.concentration_window,
             **options,
         )
     except (ValueError, OSError) as exc:
