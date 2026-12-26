@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="csrf-token" content="{{CSRF_TOKEN}}">
+<title>Concentration Lab · bt-audit</title>
+<style>
+:root{--paper:#f6f5ef;--ink:#132e2c;--sub:#50615f;--line:#d2dcd4;--green:#016850;--alert:#993d22;--mono:ui-monospace,SFMono-Regular,Consolas,monospace}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.48 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}main,nav,footer{max-width:1190px;margin:auto;padding:0 32px}nav,footer,.flex{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}
+nav{height:82px;border-bottom:1px solid var(--line)}.logo{font-size:25px;letter-spacing:-1px;font-weight:760;display:flex;align-items:center;gap:12px}
+a{color:var(--green);text-underline-offset:4px}button,input,select{font:inherit;color:inherit}button,a.btn,select{border:1px solid #a5b7af;border-radius:7px;background:transparent;cursor:pointer;padding:11px 15px;line-height:1.25;font-size:15px;font-weight:600}
+button:hover,button[aria-pressed=true],a.btn:hover{color:white;background:var(--ink)}button.dark{background:var(--ink);color:white;border-color:var(--ink)}button.dark:hover{background:var(--green)}:focus-visible{outline:3px solid #ca641d;outline-offset:3px}button:disabled{opacity:.6;cursor:wait}
+small,.tag{font:600 12px/1.5 var(--mono);letter-spacing:1.1px;text-transform:uppercase}.tag{color:var(--green)}.muted,p{color:var(--sub)}.small{font-size:14px}
+.hero{display:grid;grid-template-columns:1.6fr 1fr;gap:42px;align-items:end;padding:45px 0 36px}
+h1,h2,h3,p{margin:0}h1{font:normal clamp(42px,5.2vw,74px)/1 Georgia,serif;letter-spacing:-.048em;max-width:720px;margin-top:14px}h2{font:normal 36px/1.16 Georgia,serif;letter-spacing:-1px}h3{font-size:20px}.intro{font-size:18px;line-height:1.55;max-width:430px;padding-bottom:5px}
+.desk{border:1px solid var(--line);border-radius:14px;background:#fffefa;overflow:hidden}.bar{padding:18px 23px;border-bottom:1px solid var(--line);gap:16px}.bar .flex{justify-content:flex-start}.tabs{display:flex;gap:3px;background:#eaf0eb;border-radius:8px;padding:4px}.tabs button{border:0;padding:9px 13px;font-size:14px}.range{display:flex;align-items:center;gap:12px;font-size:14px;font-weight:550}.range input{width:122px;accent-color:var(--green)}output{font:600 15px var(--mono);min-width:3ch;text-align:center;background:#eee;padding:4px 7px;border-radius:4px}
+.row{display:grid;grid-template-columns:1fr 1fr}.study{padding:27px 27px 19px;min-width:0}.study+.study{border-left:1px solid var(--line)}.big{display:block;font-size:clamp(34px,4vw,54px);font-weight:570;letter-spacing:-.062em;line-height:1.24;font-variant-numeric:tabular-nums}.big span{font-size:.38em;letter-spacing:0}.loss{color:var(--alert)}.gain{color:var(--green)}
+.chart{margin:18px 0 8px;display:block;width:100%;height:auto}.chip{padding:5px 9px;border-radius:6px;font:600 12px/1.45 var(--mono);background:#e9f5ea}.loss.chip{background:#ffede1}.legend{font-size:13px;gap:8px;justify-content:center;background:#f1f5ee;padding:14px 12px;line-height:1.9}.dash,.solid,.band{margin:0 5px 0 13px;display:inline-block;width:22px;border-top:2px dashed #667773;vertical-align:middle}.solid{border-top:3px solid var(--green)}.band{border:0;background:#f4d798;height:12px}
+.hint{display:flex;gap:22px;padding:22px 25px;align-items:baseline;border-top:1px solid var(--line)}.hint p{max-width:820px;color:var(--ink)}
+#drawer{margin:0;background:#f0f5ed;padding:20px 24px}#drawer p{margin:6px 0 14px}input[type=file]{max-width:100%}#error{color:var(--alert);font-weight:bold}details{margin-top:20px;padding:16px 0;border-bottom:1px solid var(--line)}summary{cursor:pointer;font-weight:620}details p,details pre{max-width:850px;margin:14px 0 8px}pre{white-space:pre-wrap;overflow-wrap:anywhere}
+#pack{margin:40px auto 26px;display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:32px;background:var(--ink);border-radius:14px;padding:36px;color:#fffefa}#pack .tag{color:#b4e3b0}#pack p{color:#d4e2df;margin-top:10px}#pack h2{margin-top:12px}#pack a{color:#bfe8b9}
+#pack input[type=email]{border-radius:7px;border:none;background:#fff;color:var(--ink);padding:13px;flex:1;min-width:140px;width:100%}#pack button{color:var(--ink);background:#c7edaa;padding:13px 14px;border:0}#pack button:hover{background:#e4fcb9}#pack label{display:block;margin:10px 0}#pack input[type=checkbox]{accent-color:#a6dd8d}footer{padding-top:10px;padding-bottom:38px}.clear{padding:0;border:none;text-decoration:underline;text-underline-offset:4px}
+@media(max-width:850px){.hero,#pack{grid-template-columns:1fr;gap:18px}.hero{padding:30px 0}.intro{max-width:630px}.study{padding:20px 16px}.hint{flex-direction:column;gap:8px}}
+@media(max-width:660px){nav,main,footer{padding-left:16px;padding-right:16px}nav{height:66px}nav .tag{display:none}.row{grid-template-columns:1fr}.study+.study{border-left:none;border-top:1px solid var(--line)}.bar{padding:14px}.legend{font-size:12px;gap:2px}.hint{padding:15px}#pack{padding:22px}.range input{width:107px}h1{font-size:46px}.intro{font-size:16px}.study .flex{gap:6px}.bar .flex{gap:10px}}
+@media print{.hero, .row{display:block}#pack,button,input,nav a,#drawer{display:none!important}.study{break-inside:avoid}.chart{max-width:480px}}
+</style></head><body>
+<nav><div class="logo"><svg width="30" height="31" viewBox="0 0 30 31" aria-hidden="true"><path fill="#016850" d="M0 29V16h7v13zm11 0V8h7v21zm11 0V1h7v28z"/><path stroke="#f6f5ef" fill="none" stroke-width="3" d="M0 17l10 5L30 6"/></svg>bt-audit</div><span class="tag">Research tools &nbsp; / &nbsp; 01</span><a href="https://github.com/ethannroche/bt-audit" rel="noreferrer">GitHub ↗</a></nav>
+<main>
+<header class="hero"><div><span class="tag">Concentration lab</span><h1>Did five days carry<br>the entire backtest?</h1></div>
+<p class="intro">Two synthetic strategies earned the same average excess return. Set each strategy’s best stretch to zero and see which one still beats its benchmark.</p></header>
+<section class="desk" aria-label="Backtest comparison">
+<div class="bar flex"><div class="flex"><div class="tabs"><button type="button" id="strong" aria-pressed="true">Best stretch</button><button type="button" id="weak" aria-pressed="false">Worst stretch</button></div>
+<label class="range">Periods <input type="range" id="window" min="1" max="30" value="5"><output id="value" for="window">5</output></label></div>
+<div class="flex"><button id="reset">Reset</button><button id="csv" aria-expanded="false" aria-controls="drawer">Load local CSV</button><button class="dark" id="save">Save results ↓</button></div></div>
+<div hidden id="drawer"><b>Compare two series of daily excess returns</b><p class="small">Three CSV columns headed date,a,b with ascending ISO dates and decimal returns, for example 2026-01-02,0.002,-0.001. Use 3 to 10,000 complete rows. Your file stays in this tab.</p><input type="file" accept=".csv,text/csv" id="upload" aria-label="Local daily returns"><button id="sample">Download example</button><p id="error" role="alert"></p></div>
+<div id="panels" class="row"></div>
+<div class="legend flex"><span><i class="dash"></i>Original</span><span><i class="solid"></i>After stress</span><span><i class="band"></i>Zeroed periods</span><span>· Sum of active returns, bp</span></div>
+<div class="hint" role="status"><small id="kind" class="tag"></small><p id="verdict"></p></div>
+</section>
+<details><summary>Check the method and reproduce the test</summary>
+<p>For each series, slide a window across all observations and sum daily excess returns. Choose the largest or smallest sum, using the earliest tied interval. Replace that interval with zeros. This assumes matching the benchmark for those periods. Keep the original denominator, then calculate the new arithmetic mean. One basis point (bp) equals 0.01 percentage points.</p>
+<p>The chart shows running sums, without compounding. Both panels use one scale. The window is selected after seeing the data, so this is a historical sensitivity check. It cannot establish a durable advantage. This is an independent scenario, and the CLI grade stays unchanged.</p>
+<p>Download the example, then run this command separately on each series from a checkout with concentration support.</p>
+<pre id="cmd"></pre><button id="source">Download example CSV</button></details>
+<section id="pack"><div><div class="tag">Practice desk &nbsp; / &nbsp; Download</div><h2>Test your judgment on three new cases.</h2><p>Work through a concentrated return, a cost surprise and a clean control. Get the data, questions and worked answers.</p></div>
+<div><form id="signup" hidden><label for="email">Email for the practice pack</label>
+<div class="flex"><input id="email" type="email" maxlength="254" autocomplete="off" required placeholder="name@example.com"><button id="get" type="submit">Get the ZIP ↓</button></div>
+<label class="small"><input type="checkbox" id="consent"> I’d like occasional practice updates from bt-audit.</label>
+<p class="small" id="privacy"></p><p class="small" role="status" id="status"></p></form>
+<div id="static"><p>Offline edition. You can use every test here without a signup. Start the included local server to preview the separate email form with a test address.</p><p><a href="https://echelonterminal.com/prove/start?utm_source=bt-audit&amp;utm_medium=lab&amp;utm_campaign=analyst-lab" rel="noreferrer">Find three errors in a buyout model on Echelon ↗</a></p></div></div></section>
+</main>
+<footer class="small muted"><span>bt-audit &nbsp; / &nbsp; An open-source research exercise by Ethan Roche</span><span>Educational only. No investment advice.</span></footer>
+<script id="math">
+'use strict';
+function example(){
+ const base=Array.from({length:120},(_,i)=>[-.002,-.001,0,.002][i%4]);
+ const a=base.slice();a.splice(50,5,.009,.012,.015,.011,.013);
+ const avg=x=>x.reduce((s,t)=>s+t,0)/x.length;
+ const shift=avg(a)-avg(base);
+ return {a,b:base.map(x=>x+shift),dates:a.map((_,i)=>new Date(Date.UTC(2025,0,i+1)).toISOString().slice(0,10)),sample:true};
+}
+function parseCSV(text){
+ let rows=text.replace(/^\uFEFF/,'').trim().split(/\r?\n/);
+ if(rows.length<4||rows.length>10001||rows.shift().toLowerCase()!=='date,a,b')throw Error('Use date,a,b followed by 3 to 10,000 rows.');
+ const result={a:[],b:[],dates:[],sample:false};
+ for(const [i,row] of rows.entries()){
+  const cells=row.split(',').map(x=>x.trim()),[d,a,b]=cells;
+  const valid=x=>/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(x)&&Number.isFinite(+x)&&Math.abs(+x)<=100;
+  if(cells.length!==3||!valid(a)||!valid(b))throw Error('Expected two complete decimal returns on line '+(i+2)+'.');
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||isNaN(Date.parse(d))||new Date(d).toISOString().slice(0,10)!==d||i&&d<=result.dates[i-1])throw Error('Use unique, ascending calendar dates. Check line '+(i+2)+'.');
+  result.dates.push(d);result.a.push(+a);result.b.push(+b);
+ }
+ return result;
+}
+function stress(series,w,best){
+ if(!Number.isInteger(w)||w<1||w>=series.length||series.some(x=>!Number.isFinite(x)))throw Error('Invalid series or window.');
+ let sums=[],total=0,err=0;
+ function add(x){const y=x-err,t=total+y;err=(t-total)-y;total=t}
+ for(let i=0;i<series.length;++i){
+  if(i>=w)add(-series[i-w]);add(series[i]);if(i>=w-1)sums.push(total);
+ }
+ const extreme=best?Math.max(...sums):Math.min(...sums);
+ const eps=Math.max(...series.map(Math.abs))*8*w*Number.EPSILON;
+ const first=sums.findIndex(x=>Math.abs(x-extreme)<=eps),last=first+w;
+ const running=xs=>{let line=[0],n=0;for(const x of xs){n+=x;line.push(n*10000)}return line};
+ const original=running(series),after=running(series.map((x,i)=>i>=first&&i<last?0:x));
+ return {first,last,original,after,beforeBP:original.at(-1)/series.length,afterBP:after.at(-1)/series.length};
+}
+</script>
+<script>
+const $=id=>document.getElementById(id);
+let data=example(),best=true,results;
+function fmt(v){return (v<-.0000000001?'−':v>.0000000001?'+':'')+Math.abs(v).toFixed(2)}
+function chart(r,lo,hi,seq){
+ const step=438/data.a.length,x=i=>46+step*i,y=v=>12+154*(hi-v)/(hi-lo);
+ const curve=values=>values.map((v,i)=>(i?'L':'M')+x(i).toFixed(2)+' '+y(v).toFixed(2)).join('');
+ const label=v=>Math.abs(v)<1e-7?'0':Math.abs(v)<10?v.toPrecision(2):Math.abs(v)>99999?v.toExponential(1):Math.round(v);
+ return `<svg class="chart" role="img" aria-label="${seq}. Sum of original excess returns ${fmt(r.original.at(-1))} basis points and stressed returns ${fmt(r.after.at(-1))} basis points." viewBox="0 0 498 197" xmlns="http://www.w3.org/2000/svg">
+ <rect x="${x(r.first)}" y="6" width="${Math.max(2,(r.last-r.first)*step)}" height="164" fill="#fae4ac"/>
+ ${[hi,0,lo].filter((v,i,a)=>a.indexOf(v)===i).map(v=>`<path d="M46 ${y(v)}H484" stroke="${v===0?'#99aba6':'#dae0db'}"/><text x="39" y="${y(v)+4}" font-family="monospace" font-size="12" text-anchor="end" fill="#50615f">${label(v)}</text>`).join('')}
+ <path d="${curve(r.original)}" fill="none" stroke="#637678" stroke-width="2" stroke-dasharray="5 4"/>
+ <path d="${curve(r.after)}" fill="none" stroke="#016850" stroke-width="2.7" stroke-linejoin="round"/>
+ <circle cx="484" cy="${y(r.after.at(-1))}" r="4.5" fill="#016850"/>
+ <g font-size="12" font-family="monospace" fill="#50615f"><text x="46" y="190">Start</text><text text-anchor="end" x="484" y="190">${data.a.length} days</text></g></svg>`
+}
+function paint(){
+ const w=+$('window').value;
+ const title=document.querySelector('h1'), intro=document.querySelector('.intro');
+ if(!title.dataset.default){title.dataset.default=title.innerHTML;intro.dataset.default=intro.textContent}
+ if(data.sample&&w===5&&best){title.innerHTML=title.dataset.default;intro.textContent=intro.dataset.default}
+ else{
+  title.textContent=(best?'Best ':'Worst ')+(w===1?'day':w+' days')+' at zero';
+  intro.textContent=(data.sample?'Synthetic pair':'Your local data')+' · '+data.a.length+' daily observations. Each highlighted interval now matches the benchmark. The rest of each series stays unchanged.';
+ }
+ $('value').value=w;
+ $('strong').setAttribute('aria-pressed',String(best));$('weak').setAttribute('aria-pressed',String(!best));
+ const rows=[data.a,data.b].map(a=>stress(a,w,best));
+ const lo=Math.min(...rows.flatMap(r=>r.original.concat(r.after))),hi=Math.max(...rows.flatMap(r=>r.original.concat(r.after)));
+ const names=data.sample?['Burst','Spread']:['Series A','Series B'];
+ const span=(hi-lo)||1;
+ $('panels').innerHTML=rows.map((r,j)=>{
+  const style=r.afterBP<0?'loss':'gain';
+  return `<article class="study"><div class="flex"><h3>${names[j]}</h3><span class="chip ${style}">${r.afterBP>1e-10?'Positive':r.afterBP< -1e-10?'Negative':'Flat'} after stress</span></div>
+  <div class="big ${style}">${fmt(r.afterBP)} <span>bp / day</span></div>
+  <p class="small">Original mean &nbsp; ${fmt(r.beforeBP)} bp / day</p>
+  ${chart(r,lo-.05*span,hi+.05*span,names[j])}
+  <p class="small">${data.sample?'Days '+(r.first+1)+' to '+r.last:data.dates[r.first]+' to '+data.dates[r.last]} set to zero</p></article>`
+ }).join('');
+ const changed=rows.map((r,i)=>r.beforeBP>1e-10&&r.afterBP<=1e-10?names[i]:null).filter(Boolean);
+ $('kind').textContent=data.sample?'Synthetic · 120 days':'Local CSV · '+data.a.length+' days';
+ $('verdict').textContent=changed.length?changed.join(' and ')+(changed.length===1?' loses':' lose')+' the positive average when these days match the benchmark. Check what happened during the highlighted stretch.':
+ 'The '+(best?'strongest':'weakest')+' stretch changes the daily average by '+fmt(rows[0].afterBP-rows[0].beforeBP)+' bp for '+names[0]+' and '+fmt(rows[1].afterBP-rows[1].beforeBP)+' bp for '+names[1]+'.';
+ $('cmd').textContent=['a','b'].map(c=>'bt-audit '+(data.sample?'example.csv':'input.csv')+' --column '+c+' --active --concentration-window '+w+' --json').join('\n');
+ results={units:'basis points per observation',window:w,case:best?'strongest':'weakest',synthetic:data.sample,observations:data.a.length,
+  series:rows.map((r,i)=>({name:names[i],start:data.dates[r.first],end:data.dates[r.last-1],start_period:r.first+1,end_period:r.last,mean_original:r.beforeBP,mean_stressed:r.afterBP}))};
+}
+function download(blob,name){
+ const a=document.createElement('a');a.download=name;a.href=URL.createObjectURL(blob);document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+}
+function saveExample(){const r=example();download(new Blob(['date,a,b\n'+r.a.map((v,i)=>[r.dates[i],v,r.b[i]].join(',')).join('\n')+'\n'],{type:'text/csv'}),'example.csv')}
+$('source').onclick=$('sample').onclick=saveExample;
+$('strong').onclick=()=>{best=true;paint()};$('weak').onclick=()=>{best=false;paint()};
+$('window').oninput=paint;$('save').onclick=()=>download(new Blob([JSON.stringify(results,null,2)],{type:'application/json'}),'Backtest comparison.json');
+$('csv').onclick=()=>{$('drawer').hidden=!$('drawer').hidden;$('csv').setAttribute('aria-expanded',String(!$('drawer').hidden))};
+let request=0;
+$('upload').onchange=async e=>{
+ const file=e.target.files[0], seq=++request;if(!file)return;
+ try{
+  if(file.size>1000000)throw Error('File exceeds 1 MB.');
+  const next=parseCSV(await file.text());if(seq!==request)return;
+  data=next;$('error').textContent='';$('window').max=Math.min(365,data.a.length-1);paint()
+ }catch(err){if(seq===request)$('error').textContent='Previous results retained. '+err.message}
+};
+$('reset').onclick=()=>{request++;data=example();best=true;$('window').max=30;$('window').value=5;$('upload').value='';$('error').textContent='';paint()};
+paint();
+const mode='{{SIGNUP_MODE}}';
+if(['demo','signup'].includes(mode)&&location.hostname==='127.0.0.1'){
+ $('static').hidden=true;$('signup').hidden=false;
+ $('privacy').textContent=(mode==='demo'?'Demo only. Use analyst@example.com or a .test address. ':'')+'This local server stores your email and first update preference for the pack. The download starts here. No messages are sent. Your CSV stays in your browser.';
+ $('signup').onsubmit=async e=>{
+  e.preventDefault();$('get').disabled=true;$('status').textContent='Preparing your practice cases…';
+  try{
+   const resp=await fetch('/pack',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':document.querySelector('[name=csrf-token]').content},body:JSON.stringify({email:$('email').value,practice_updates:$('consent').checked,version:'v1'})});
+   if(!resp.ok)throw Error((await resp.json()).error);
+   if(resp.headers.get('content-type')!=='application/zip')throw Error('Unexpected download. Check the local server.');
+   download(await resp.blob(),'Backtest practice.zip');$('status').textContent='Practice pack requested. Check your downloads.';$('signup').reset();
+  }catch(err){$('status').textContent=err.message||'Could not prepare the download.'}
+  finally{$('get').disabled=false}
+ }
+}
+</script>
+</body></html>

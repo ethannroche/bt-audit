@@ -3,3 +3,9 @@ __pycache__/
 .pytest_cache/
 build/
 dist/
+
+# Keep practice form databases and user downloads out of source control.
+*.sqlite*
+*.db
+*.db-*
+Backtest practice.zip

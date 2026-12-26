@@ -1,10 +1,14 @@
 # bt-audit
 
-Grades a trading backtest on one question: **would this return survive real money?**
+Audit how much a reported trading result depends on the sample, the search for a winning variant, costs and sizing. Every check states its assumptions. A passing grade cannot predict live returns.
 
-Most public trading bots publish a backtest and a Sharpe ratio. Almost none correct for the things
-that usually make that number fake. bt-audit runs seven checks for them and prints a report card with
-the rule behind every grade.
+**[Try the browser lab](lab/README.md)** · [Download the standalone HTML](https://raw.githubusercontent.com/ethannroche/bt-audit/codex/configurable-workflows/lab/index.html) · [MIT license](LICENSE)
+
+Two synthetic histories each average **+2.58 basis points of daily excess return**. Set each one's strongest five days to benchmark performance. One falls to **−2.42 bp**. The other stays positive at **+2.29 bp**. Open `lab/index.html` locally to inspect the dates, change the window or load your own CSV. The calculation runs in your browser. No account or email required.
+
+An optional local practice desk includes three separate cases with worked answers. A test address unlocks the instant download in the hosted-form preview. Updates are opt-in. You can also build the pack directly from the source. No signup service is deployed by this repository.
+
+## What the CLI checks
 
 | Check | What it catches | Method |
 |---|---|---|
