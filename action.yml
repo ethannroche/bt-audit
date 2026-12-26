@@ -35,6 +35,30 @@ inputs:
     description: '"true" if returns are strategy minus benchmark (skips the sizing check)'
     required: false
     default: "false"
+  window:
+    description: Rolling interval in observed periods
+    required: false
+    default: ""
+  max-drawdown:
+    description: Historical drawdown limit as a fraction (requires window and raw returns)
+    required: false
+    default: ""
+  cost-bps:
+    description: Comma-separated cost scenarios (requires turnover)
+    required: false
+    default: ""
+  leverages:
+    description: Comma-separated leverage levels, including 1
+    required: false
+    default: ""
+  paths:
+    description: Sizing path count
+    required: false
+    default: ""
+  seed:
+    description: Sizing random seed
+    required: false
+    default: ""
   repo-path:
     description: source tree to scan for lookahead (default the checked-out repo)
     required: false
@@ -68,8 +92,21 @@ runs:
         REPO_PATH: ${{ inputs.repo-path }}
         FAIL_ON: ${{ inputs.fail-on }}
         ACTIVE: ${{ inputs.active }}
+        WINDOW: ${{ inputs.window }}
+        DRAWDOWN: ${{ inputs.max-drawdown }}
+        COSTS: ${{ inputs.cost-bps }}
+        LEVELS: ${{ inputs.leverages }}
+        PATHS_COUNT: ${{ inputs.paths }}
+        SEED: ${{ inputs.seed }}
       run: |
-        args=("$RETURNS" --periods-per-year "$PPY" --repo "$REPO_PATH" -o bt-audit-report.md)
+        report="$(mktemp "$RUNNER_TEMP/bt-audit.XXXXXX")"
+        args=("$RETURNS" --periods-per-year "$PPY" --repo "$REPO_PATH" -o "$report")
+        [ -n "$WINDOW" ] && args+=(--window "$WINDOW")
+        [ -n "$DRAWDOWN" ] && args+=(--max-drawdown "$DRAWDOWN")
+        [ -n "$COSTS" ] && args+=(--cost-bps "$COSTS")
+        [ -n "$LEVELS" ] && args+=(--leverages "$LEVELS")
+        [ -n "$PATHS_COUNT" ] && args+=(--paths "$PATHS_COUNT")
+        [ -n "$SEED" ] && args+=(--seed "$SEED")
         [ -n "$COLUMN" ] && args+=(--column "$COLUMN")
         [ -n "$TURNOVER" ] && args+=(--turnover "$TURNOVER")
         [ -n "$TRIALS" ] && args+=(--trials "$TRIALS")
@@ -80,11 +117,12 @@ runs:
         bt-audit "${args[@]}"
         code=$?
         set -e
-        if [ ! -f bt-audit-report.md ]; then
+        if [ ! -s "$report" ]; then
           echo "bt-audit did not produce a report (exit $code); see the log above" >&2
           exit 1
         fi
-        cat bt-audit-report.md >> "$GITHUB_STEP_SUMMARY"
+        cp "$report" bt-audit-report.md
+        cat "$report" >> "$GITHUB_STEP_SUMMARY"
         echo "grade-code=$code" >> "$GITHUB_OUTPUT"
         [ "$FAIL_ON" = "NONE" ] && exit 0
         if [ "$code" -ge 2 ] || { [ "$FAIL_ON" = "WARN" ] && [ "$code" -ge 1 ]; }; then exit 1; fi

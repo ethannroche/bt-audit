@@ -4,13 +4,14 @@ next to each result, so a reader never has to trust a grade they cannot see the 
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 
 import numpy as np
 
 from . import pbo as pbo_mod
 from . import spa as spa_mod
 from . import stats, stress
+from .history import history
 from .lookahead import Finding
 
 PASS, WARN, FAIL, SKIP = "PASS", "WARN", "FAIL", "SKIP"
@@ -35,6 +36,10 @@ class Audit:
     lookahead: list[Finding]
     spa: dict | None = None  # Hansen SPA numbers when a trials matrix was given
 
+    timeline: dict | None = None
+    scenarios: dict = field(default_factory=dict)
+    active: bool = False
+
     @property
     def grade(self) -> str:
         worst = max((_ORDER[c.verdict] for c in self.checks), default=0)
@@ -55,7 +60,31 @@ def run_audit(
     periods_per_year: int = 252,
     lookahead: list[Finding] | None = None,
     active: bool = False,
+    *,
+    window: int | None = None,
+    dates: list[str] | None = None,
+    max_drawdown: float | None = None,
+    cost_bps: tuple[float, ...] = (0, 5, 10, 20, 50),
+    leverages: tuple[float, ...] = (1, 2, 3),
+    paths: int = 5000,
+    seed: int = 7,
 ) -> Audit:
+    if not isinstance(periods_per_year, int) or periods_per_year < 1:
+        raise ValueError("periods_per_year must be a positive integer")
+    if turnover is not None and (not math.isfinite(turnover) or turnover <= 0):
+        raise ValueError("turnover must be finite and positive")
+    if n_trials is not None and (not isinstance(n_trials, int) or n_trials < 1):
+        raise ValueError("n_trials must be a positive integer")
+    if not cost_bps or any(not math.isfinite(b) or b < 0 for b in cost_bps):
+        raise ValueError("costs must be finite, nonnegative basis points")
+    if 1 not in leverages or any(not math.isfinite(x) or x <= 0 for x in leverages):
+        raise ValueError("leverage levels must be finite, positive and include 1x for grading")
+    if not isinstance(paths, int) or paths < 1 or not isinstance(seed, int) or seed < 0:
+        raise ValueError("paths must be a positive integer and seed a nonnegative integer")
+    if max_drawdown is not None and (active or window is None or not 0 <= max_drawdown <= 1):
+        raise ValueError("max_drawdown requires raw returns, a window and a limit in [0, 1]")
+    timeline = history(returns, periods_per_year, window, active, dates) if window is not None else None
+    scenarios = {}
     m = stats.moments(returns)
     sr_ann = stats.annualise(m.sharpe, periods_per_year)
     checks: list[Check] = []
@@ -194,7 +223,8 @@ def run_audit(
                             ["SPA resamples every variant's returns, so a count of variants is not enough."]))
 
     if turnover:
-        c = stress.cost_stress(returns, turnover, periods_per_year)
+        c = stress.cost_stress(returns, turnover, periods_per_year, cost_bps)
+        scenarios["cost"] = {"turnover": turnover, **asdict(c)}
         grid = ", ".join(f"{b:g} bps: {s:.2f}" for b, s in zip(c.bps_grid, c.sharpe_annual))
         checks.append(
             Check(
@@ -217,8 +247,9 @@ def run_audit(
                              "compounding them gives meaningless drawdowns. Audit the strategy's own "
                              "returns separately for sizing."]))
     else:
-        rows = stress.sizing_stress(returns)
-        one = rows[0]
+        rows = stress.sizing_stress(returns, leverages, paths, seed)
+        scenarios["sizing"] = {"paths": paths, "seed": seed, "rows": [asdict(r) for r in rows]}
+        one = next(row for row in rows if row.leverage == 1)
         checks.append(
             Check(
                 "Sizing (bootstrap drawdowns)",
@@ -228,12 +259,22 @@ def run_audit(
                 [f"{r.leverage:g}x: median max drawdown {r.median_max_drawdown:.0%}, "
                  f"worst 5% {r.p95_max_drawdown:.0%}, P(-50%) {r.prob_drawdown_50:.1%}, "
                  f"P(ruin) {r.prob_ruin:.1%}" for r in rows]
-                + [f"Stationary block bootstrap, 5,000 paths, mean block length {math.sqrt(m.n):.0f} periods "
+                + [f"Stationary block bootstrap, {paths:,} paths, seed {seed}, mean block length {math.sqrt(m.n):.0f} periods "
                    "(square root of the sample; a fixed rule, not tuned).",
                    "Returns are compounded as simple returns and leverage multiplies the whole return; "
                    "financing costs are ignored, so leveraged rows are optimistic."],
             )
         )
+
+    if max_drawdown is not None:
+        depth = max((e["depth"] for e in timeline["drawdowns"]), default=0.0)
+        checks.append(Check(
+            "Historical drawdown",
+            PASS if depth <= max_drawdown + 1e-14 else FAIL,
+            f"{depth:.4%} maximum peak-to-trough loss",
+            f"PASS at or below the specified {max_drawdown:.4%} limit",
+        ))
+        timeline["max_drawdown_limit"] = max_drawdown
 
     if lookahead is not None:
         high = [f for f in lookahead if f.confidence == "high"]
@@ -249,7 +290,7 @@ def run_audit(
             )
         )
 
-    return Audit(checks, m.n, periods_per_year, sr_ann, lookahead or [], spa_numbers)
+    return Audit(checks, m.n, periods_per_year, sr_ann, lookahead or [], spa_numbers, timeline, scenarios, active)
 
 
 SPA_BOOT = 2000
@@ -273,14 +314,32 @@ def _spa_universe(returns: np.ndarray, trials: np.ndarray) -> tuple[np.ndarray, 
 
 
 def to_markdown(a: Audit, title: str = "Backtest audit") -> str:
+    metric = "information ratio (active returns)" if a.active else "Sharpe"
     out = [f"# {title}", "", f"**Overall: {a.grade}** (the weakest check sets the grade)", "",
-           f"Headline Sharpe {a.sharpe_annual:.2f} annualised, {a.periods:,} periods.", "",
+           f"Headline {metric} {a.sharpe_annual:.2f} annualised, {a.periods:,} periods.", "",
            "| Check | Verdict | Result | Rule |", "|---|---|---|---|"]
     for c in a.checks:
         out.append(f"| {c.name} | {c.verdict} | {c.result} | {c.rule} |")
     for c in a.checks:
         if c.detail:
             out += ["", f"## {c.name}", ""] + [f"- {d}" for d in c.detail]
+    h = a.timeline
+    if h is not None:
+        out += ["", f"## Rolling {h['metric']} over {h['window']} periods", "",
+                f"{h['nonpositive']} nonpositive windows out of {len(h['points']) - h['undefined']} "
+                f"defined. {h['undefined']} undefined. Overlapping windows are descriptive."]
+        if h["worst"]:
+            w = h["worst"]
+            out.append(f"Worst annualised {h['metric']} {w['ratio']:.3f} from {w['start']} to {w['end']}.")
+        if h["drawdowns"] is not None:
+            out += ["", "### Deepest historical drawdowns (up to five)", ""]
+            if not h["drawdowns"]:
+                out.append("No historical drawdowns.")
+            else:
+                out += ["| Peak | Trough | Recovery | Depth | Periods |", "|---|---|---|---:|---:|"]
+                for e in h["drawdowns"][:5]:
+                    out.append(f"| {e['peak']} | {e['trough']} | {e['recovery'] or 'open'} | "
+                               f"{e['depth']:.2%} | {e['periods']} |")
     out += ["", "---", "",
             "This report measures how much evidence a backtest contains. It is not investment advice "
             "and says nothing about future returns."]
@@ -299,6 +358,9 @@ def to_dict(a: Audit) -> dict:
             for c in a.checks
         ],
         "spa": a.spa,
+        "active": a.active,
+        "timeline": a.timeline,
+        "scenarios": a.scenarios,
         "lookahead": [
             {"file": f.file, "line": f.line, "rule": f.rule, "confidence": f.confidence, "reason": f.reason}
             for f in a.lookahead

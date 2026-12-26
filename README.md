@@ -31,6 +31,27 @@ other variants you tried. Use `--equity` for an equity curve, `--active` for ret
 benchmark, `--periods-per-year 12` for monthly data, `--json` for machine-readable output. Exit code: 0 PASS, 1 WARN, 2 FAIL, so it
 drops into CI.
 
+## Replay a risk review
+
+A risk reviewer can inspect the worst rolling interval, the deepest peak-to-trough declines and the recovery dates before accepting an aggregate score. The reference workflow is [QuantConnect's backtest report](https://www.quantconnect.com/docs/v2/cloud-platform/backtesting/report). This audit works on supplied CSV observations, with no order simulator, live brokerage or claim of matching QuantConnect's estimates.
+
+From a checkout with `python -m pip install -e .`, run this small synthetic control. The first command passes. The second exits 2 because its loss limit is tighter than the single 10% decline. This shows how a risk limit can veto a statistical pass.
+
+```sh
+python -c 'import pandas as pd; pd.DataFrame({"date":pd.bdate_range("2025-01-01", periods=122),"example":[.02,.03,.04,.01]*30+[-.10,.20]}).to_csv("control.csv",index=False)'
+bt-audit control.csv --window 8 --max-drawdown .10 --turnover .2 --cost-bps 0,3,8 --leverages 0.5,1,2 --paths 5000 --seed 7 -o review.md
+bt-audit control.csv --window 8 --max-drawdown .09 --json
+```
+
+- `--window` counts observations. The rolling series uses the sample standard deviation and square-root annualization, with zero as the reference. A flat window produces null. The windows overlap and cannot be counted as independent trials. With `--active`, only the rolling information ratio is available.
+- `--max-drawdown` is an optional full-history limit in [0, 1], independent of window length. Peak, trough, recovery and elapsed periods include the initial wealth before row one. Open episodes have a null recovery. Markdown lists the five deepest, JSON includes the entire series and all episodes.
+- Recognized date headers are `date`, `datetime` and `timestamp`. Use ascending unique dates with identical dates for any second CSV. Without dates, row order is authoritative. Provide numeric strategy columns only. Rolling mode rejects missing observations in the selected series.
+- `--cost-bps` requires positive turnover. Keep 1x in the leverage list for the original grading rule. Changing path count or seed changes the simulation and its uncertainty, so record them before evaluation. The separate SPA test keeps its calibrated parameters. The GitHub Action accepts the same six options without leading dashes.
+
+### Engineering benchmark
+
+Run `python benchmarks/sizing.py` for a deterministic comparison to the original matrix algorithm. For 1,000 synthetic observations, 5,000 bootstrap paths and three leverage levels, all 12 risk statistics matched exactly on the development Mac. Peak traced allocations in the sizing function fell from about 325 MB to 0.8 MB. The script uses Python tracemalloc and reports median wall time over five additional untraced calls. This measures one calculation, excludes the rest of the process and does not establish investment performance. The new simulation keeps only the current period, running highs, losses and ruin flags for each path.
+
 ## In CI (GitHub Action)
 
 ```yaml
@@ -104,7 +125,7 @@ variants, SPA_c rejects far more often than White's Reality Check, which is the 
 designed to fix. Independent review also found that twenty variants that all lose money got
 p = 0.0 and a PASS (a strict inequality in the p-value); ties now count against rejection and a
 regression test pins it. Removing the studentization, the recentring, the SPA_c trimming or the
-tie rule each makes a test fail. `pytest` runs all of it (49 tests, about 70 seconds), and CI
+tie rule each makes a test fail. `pytest` runs all of it (including independent matrix and rolling-slice checks), and CI
 also runs the GitHub Action end to end.
 
 ## Known limits

@@ -10,6 +10,7 @@ dependence of returns, which an i.i.d. shuffle would destroy.
 from __future__ import annotations
 
 import math
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 import numpy as np
@@ -46,13 +47,23 @@ def cost_stress(
 def stationary_bootstrap_indices(
     t: int, n_paths: int, mean_block: float, rng: np.random.Generator
 ) -> np.ndarray:
-    p_jump = 1.0 / max(mean_block, 1.0)
     idx = np.empty((n_paths, t), dtype=np.int64)
-    idx[:, 0] = rng.integers(0, t, n_paths)
-    for k in range(1, t):
-        jump = rng.random(n_paths) < p_jump
-        idx[:, k] = np.where(jump, rng.integers(0, t, n_paths), (idx[:, k - 1] + 1) % t)
+    for k, current in enumerate(_draws(t, n_paths, mean_block, rng)):
+        idx[:, k] = current
     return idx
+
+
+def _draws(
+    t: int, n_paths: int, mean_block: float, rng: np.random.Generator
+) -> Iterator[np.ndarray]:
+    """Share the same random stream between the SPA matrix and online sizing."""
+    p_jump = 1.0 / max(mean_block, 1.0)
+    current = rng.integers(0, t, n_paths)
+    yield current
+    for _ in range(1, t):
+        jump = rng.random(n_paths) < p_jump
+        current = np.where(jump, rng.integers(0, t, n_paths), (current + 1) % t)
+        yield current
 
 
 @dataclass(frozen=True)
@@ -74,24 +85,37 @@ def sizing_stress(
     r = r[np.isfinite(r)]
     t = r.size
     rng = np.random.default_rng(seed)
-    idx = stationary_bootstrap_indices(t, n_paths, math.sqrt(t), rng)
-    paths = r[idx]
+    if not t or not isinstance(n_paths, int) or n_paths < 1:
+        raise ValueError("sizing needs finite returns and a positive path count")
+    if not leverages or any(not math.isfinite(v) or v <= 0 for v in leverages):
+        raise ValueError("leverage levels must be finite and positive")
+
+    # Each column is a path. Keep exactly one period of state, including the
+    # initial peak of 1. Zero wealth stays at zero even when the market recovers.
+    levels = np.array(leverages, dtype=float)[:, None]
+    wealth = np.ones((len(levels), n_paths))
+    peak = wealth.copy()
+    worst = np.zeros_like(wealth)
+    ruined = np.zeros_like(wealth, dtype=bool)
+    for current in _draws(t, n_paths, math.sqrt(t), rng):
+        growth = 1.0 + levels * r[current]
+        ruined |= growth <= 0
+        wealth *= np.maximum(growth, 0.0)
+        np.maximum(peak, wealth, out=peak)
+        np.maximum(worst, 1.0 - wealth / peak, out=worst)
+        # Periodically rescale large paths by their own high water mark.
+        if peak.max() > 1e100:
+            wealth /= peak
+            peak.fill(1.0)
     rows = []
-    for lev in leverages:
-        growth = 1.0 + lev * paths
-        ruined_step = growth <= 0
-        growth = np.where(ruined_step, 0.0, growth)
-        wealth = np.cumprod(growth, axis=1)
-        peak = np.maximum.accumulate(np.concatenate([np.ones((n_paths, 1)), wealth], axis=1), axis=1)[:, 1:]
-        dd = 1.0 - wealth / peak
-        mdd = dd.max(axis=1)
+    for lev, mdd, lost in zip(leverages, worst, ruined):
         rows.append(
             SizingRow(
                 leverage=float(lev),
                 median_max_drawdown=float(np.median(mdd)),
                 p95_max_drawdown=float(np.quantile(mdd, 0.95)),
                 prob_drawdown_50=float(np.mean(mdd >= 0.5)),
-                prob_ruin=float(np.mean(ruined_step.any(axis=1))),
+                prob_ruin=float(np.mean(lost)),
             )
         )
     return rows
