@@ -16,6 +16,7 @@ dev = ["pytest>=8"]
 
 [project.scripts]
 bt-audit = "bt_audit.cli:main"
+bt-walk = "bt_audit.walk:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

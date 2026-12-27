@@ -2,6 +2,28 @@
 
 Audit how much a reported trading result depends on the sample, the search for a winning variant, costs and sizing. Every check states its assumptions. A passing grade cannot predict live returns.
 
+## Did a rule survive a change of market?
+
+A 60-rule backtest failed both comparison tests in **all three** non-US regions. Annual selection trailed the frozen choice by 2.23 to 10.74 basis points per month after assumed trading costs. A separate calculation reproduced all 27 annual choices. This is historical evidence about a specific rule.
+
+[Reproduce the international check](examples/Markets.md) · [Review how position changes are charged](src/bt_audit/exposure.py)
+
+## Would annual retuning have helped?
+
+Across **1,200 monthly observations from 1926 through 2025**, reselecting from 60 moving-average rules each January trailed freezing the initial rule by **1.756 basis points per month**. Both lagged the price index. The choice made with hindsight looks better than either. This historical comparison excludes dividends, interest and real-world execution.
+
+[Read the price study](examples/Reselection.md) · [Inspect 100 decisions](examples/Selections.csv) · [Check the independent calculation](tests/testWalk.py)
+
+The price input is excluded from this release. Import the pinned CSV once, or use the [offline source option](examples/Reselection.md). The study and tests never fetch prices automatically.
+
+```sh
+python -m pip install -e .
+python examples/ImportPrices.py --fetch
+python examples/reselection.py
+```
+
+## Try a concentration check
+
 **[Try the browser lab](lab/README.md)** · [Download the standalone HTML](https://raw.githubusercontent.com/ethannroche/bt-audit/codex/configurable-workflows/lab/index.html) · [MIT license](LICENSE)
 
 Two synthetic histories each average **+2.58 basis points of daily excess return**. Set each one's strongest five days to benchmark performance. One falls to **−2.42 bp**. The other stays positive at **+2.29 bp**. Open `lab/index.html` locally to inspect the dates, change the window or load your own CSV. The calculation runs in your browser. No account or email required.
@@ -26,7 +48,7 @@ and nothing it prints is investment advice.
 ## Install and run
 
 ```bash
-pip install git+https://github.com/ethannroche/bt-audit   # not on PyPI yet
+python -m pip install -e .   # from this checkout
 bt-audit returns.csv --trials all_variants.csv --turnover 0.3 --repo ./strategy-src -o report.md
 ```
 
