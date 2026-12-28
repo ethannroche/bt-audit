@@ -31,6 +31,12 @@ other variants you tried. Use `--equity` for an equity curve, `--active` for ret
 benchmark, `--periods-per-year 12` for monthly data, `--json` for machine-readable output. Exit code: 0 PASS, 1 WARN, 2 FAIL, so it
 drops into CI.
 
+## Keep dates out of the score
+
+Use a single date, datetime, timestamp or time header. Dates can use ISO text, YYYYMM or YYYYMMDD. The remaining columns must be complete finite numbers. Remove unrelated columns before grading. A numeric date such as 20260101 is a row identifier, never the strategy. Duplicate or descending dates, invalid values and misaligned trials stop the run before grading. Equity curves require strictly positive levels on the same initial date. Two undated panels can still be compared in row order if lengths match. Their actual calendar alignment cannot be verified.
+
+Run the offline regressions with `python -m pytest tests/test_cli.py`. No price downloads or trading credentials are needed.
+
 ## In CI (GitHub Action)
 
 ```yaml

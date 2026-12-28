@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import sys
 from pathlib import Path
 
@@ -19,17 +20,44 @@ import json
 from .report import run_audit, to_dict, to_markdown
 
 
-def _numeric(df: pd.DataFrame) -> pd.DataFrame:
-    num = df.apply(pd.to_numeric, errors="coerce")
-    return num.loc[:, num.notna().mean() > 0.9]
-
-
 def load(path: str, equity: bool) -> pd.DataFrame:
-    df = _numeric(pd.read_csv(path))
+    """Keep row identity until the selected series and trials have been matched."""
+    with Path(path).open(newline="", encoding="utf-8-sig") as f:
+        header = next(csv.reader(f), [])
+    if not header or len(set(header)) != len(header):
+        raise SystemExit(f"{path}: missing or duplicate column headers")
+    df = pd.read_csv(path, dtype=str, skip_blank_lines=False)
+    if not isinstance(df.index, pd.RangeIndex):
+        raise SystemExit(f"{path}: unexpected columns or index")
+    ids = [k for k in df if k.strip().lower() in {"date","datetime","timestamp","time"}]
+    if len(ids)>1:
+        raise SystemExit(f"{path}: more than one time column")
+    if ids:
+        raw = df.pop(ids[0]).str.strip()
+        if raw.str.fullmatch(r"[0-9]{8}").all():
+            fmt = "%Y%m%d"
+        elif raw.str.fullmatch(r"[0-9]{6}").all():
+            fmt = "%Y%m"
+        elif raw.str.match(r"^\d{4}-\d{2}(-\d{2}([ T].*)?)?$").all():
+            fmt = "ISO8601"
+        else:
+            raise SystemExit(f"{path}: use ISO, YYYYMM or YYYYMMDD dates")
+        df.index = pd.to_datetime(raw, format=fmt, errors="coerce", utc=True)
+        if df.index.hasnans or not df.index.is_unique or not df.index.is_monotonic_increasing:
+            raise SystemExit(f"{path}: missing, duplicate, invalid or unordered dates")
     if df.empty:
-        raise SystemExit(f"{path}: no numeric columns found")
+        raise SystemExit(f"{path}: no return observations")
+    dates = df.index.copy()
+    df = df.apply(pd.to_numeric, errors="coerce")
+    if not np.isfinite(df.to_numpy(dtype=float)).all():
+        raise SystemExit(f"{path}: missing or non-numeric observation")
     if equity:
-        df = df.pct_change().iloc[1:]
+        if len(df)<2 or (df<=0).any().any():
+            raise SystemExit(f"{path}: need at least two positive equity levels per column")
+        df = df.pct_change(fill_method=None).iloc[1:]
+        if not np.isfinite(df.to_numpy()).all():
+            raise SystemExit(f"{path}: invalid equity change")
+    df.attrs["input_dates"] = dates
     return df
 
 
@@ -56,7 +84,10 @@ def main(argv: list[str] | None = None) -> int:
 
     trials = None
     if a.trials:
-        trials = load(a.trials, a.equity).to_numpy(dtype=float)
+        other = load(a.trials, a.equity)
+        if not df.attrs["input_dates"].equals(other.attrs["input_dates"]):
+            raise SystemExit("Strategy and trials must cover identical rows and dates, including initial equity")
+        trials = other.to_numpy(dtype=float)
     elif df.shape[1] > 1:
         trials = df.to_numpy(dtype=float)
 
